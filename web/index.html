@@ -1,0 +1,2560 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>我的 A 股高股息观察池 · 每日买点雷达</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <style>
+    body {
+      font-family: "Inter", -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+      background-color: #FAF8F4;
+      color: #1C1917;
+    }
+    .tabular-nums { font-variant-numeric: tabular-nums; }
+    .card-surface {
+      background: #FFFFFF;
+      border: 1px solid #EBE5DA;
+      box-shadow: 0 1px 3px rgba(28, 25, 23, 0.04);
+    }
+    .pill-scroll::-webkit-scrollbar { height: 4px; }
+    .pill-scroll::-webkit-scrollbar-thumb { background: #D6CFC2; border-radius: 9999px; }
+  </style>
+</head>
+<body class="min-h-screen antialiased">
+  <!-- Header -->
+  <header class="sticky top-0 z-30 border-b border-[#E7E0D3] bg-[#FAF8F4]/95 backdrop-blur">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 py-4 flex flex-wrap items-center justify-between gap-3">
+      <div>
+        <div class="flex items-center gap-2.5 flex-wrap">
+          <h1 class="text-xl sm:text-2xl font-bold tracking-tight text-stone-900">我的 A 股高股息观察池</h1>
+          <span id="dataModeBadge" class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-amber-100 text-amber-900 border border-amber-200">基准快照</span>
+        </div>
+        <p id="updatedMeta" class="text-xs sm:text-sm text-stone-500 mt-0.5">加载中...</p>
+      </div>
+      <div class="flex items-center gap-2 flex-wrap">
+        <button id="btnOpenRules" type="button" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs sm:text-sm font-medium bg-white border border-stone-300 text-stone-700 hover:bg-stone-50 transition">
+          <span>⚙️</span><span>分行业阈值</span>
+        </button>
+        <label class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs sm:text-sm font-medium bg-stone-900 text-white hover:bg-stone-800 cursor-pointer transition">
+          <span>📂</span><span>导入 JSON</span>
+          <input id="fileImport" type="file" accept=".json" class="hidden" />
+        </label>
+      </div>
+    </div>
+  </header>
+
+  <main class="max-w-7xl mx-auto px-4 sm:px-6 py-5 space-y-5">
+    <!-- Toast Banner -->
+    <div id="toastBanner" class="hidden rounded-xl px-4 py-2.5 text-sm font-medium bg-emerald-50 border border-emerald-200 text-emerald-900 flex items-center justify-between">
+      <span id="toastText"></span>
+      <button id="btnCloseToast" type="button" class="text-emerald-700 hover:text-emerald-900 ml-3 text-xs font-bold">✕</button>
+    </div>
+
+    <!-- Top KPI Radar -->
+    <section class="grid grid-cols-2 lg:grid-cols-5 gap-3">
+      <div class="card-surface rounded-xl p-4">
+        <div class="text-xs font-medium text-stone-500">🟢 强买点（建议买入）</div>
+        <div class="mt-1.5 flex items-baseline gap-2">
+          <span id="kpiStrong" class="text-2xl font-bold text-emerald-700 tabular-nums">0</span>
+          <span class="text-xs text-stone-500">只</span>
+        </div>
+        <div id="kpiStrongNames" class="mt-1 text-xs text-stone-500 truncate">--</div>
+      </div>
+      <div class="card-surface rounded-xl p-4">
+        <div class="text-xs font-medium text-stone-500">🟡 可分批买入</div>
+        <div class="mt-1.5 flex items-baseline gap-2">
+          <span id="kpiBatch" class="text-2xl font-bold text-amber-700 tabular-nums">0</span>
+          <span class="text-xs text-stone-500">只</span>
+        </div>
+        <div class="mt-1 text-xs text-stone-500">达分批线或距买点 ≤ 5%</div>
+      </div>
+      <div class="card-surface rounded-xl p-4">
+        <div class="text-xs font-medium text-stone-500">全池平均股息率</div>
+        <div class="mt-1.5 flex items-baseline gap-2">
+          <span id="kpiAvgDy" class="text-2xl font-bold text-rose-700 tabular-nums">0.00%</span>
+        </div>
+        <div id="kpiSpread" class="mt-1 text-xs text-stone-500">较10Y国债利差 --</div>
+      </div>
+      <div class="card-surface rounded-xl p-4">
+        <div class="text-xs font-medium text-stone-500">中国 10Y 国债基准</div>
+        <div class="mt-1.5 flex items-baseline gap-2">
+          <span id="kpiBond" class="text-2xl font-bold text-stone-800 tabular-nums">1.80%</span>
+        </div>
+        <div class="mt-1 text-xs text-stone-500">吃息无风险锚（可调）</div>
+      </div>
+      <div class="card-surface rounded-xl p-4 col-span-2 lg:col-span-1">
+        <div class="text-xs font-medium text-stone-500">⚠️ 数据异常 / 排雷提醒</div>
+        <div class="mt-1.5 flex items-baseline gap-2">
+          <span id="kpiRisk" class="text-2xl font-bold text-orange-600 tabular-nums">0</span>
+          <span class="text-xs text-stone-500">只</span>
+        </div>
+        <div class="mt-1 text-xs text-stone-500">点击股票查看核验详情</div>
+      </div>
+    </section>
+
+    <!-- Filter & Controls Bar -->
+    <section class="card-surface rounded-xl p-4 space-y-3">
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <!-- Quick Signal Chips -->
+        <div id="signalFilterGroup" class="flex flex-wrap items-center gap-1.5">
+          <button data-filter="all" type="button" class="sig-btn px-3 py-1.5 rounded-lg text-xs font-semibold bg-stone-900 text-white transition">全部 (51)</button>
+          <button data-filter="buyable" type="button" class="sig-btn px-3 py-1.5 rounded-lg text-xs font-semibold bg-emerald-50 text-emerald-800 border border-emerald-200 hover:bg-emerald-100 transition">🎯 已到买点</button>
+          <button data-filter="strong" type="button" class="sig-btn px-3 py-1.5 rounded-lg text-xs font-semibold bg-white text-stone-700 border border-stone-200 hover:bg-stone-50 transition">🟢 仅强买点</button>
+          <button data-filter="risk" type="button" class="sig-btn px-3 py-1.5 rounded-lg text-xs font-semibold bg-white text-orange-700 border border-orange-200 hover:bg-orange-50 transition">⚠️ 异常 / 排雷</button>
+        </div>
+
+        <!-- Search & Sort -->
+        <div class="flex items-center gap-2 flex-wrap w-full sm:w-auto">
+          <input id="searchInput" type="text" placeholder="搜索名称或代码..." class="flex-1 sm:w-44 px-3 py-1.5 text-xs sm:text-sm rounded-lg border border-stone-300 bg-white focus:outline-none focus:ring-2 focus:ring-stone-400" />
+          <select id="sortSelect" class="px-3 py-1.5 text-xs sm:text-sm rounded-lg border border-stone-300 bg-white focus:outline-none focus:ring-2 focus:ring-stone-400">
+            <option value="sector">按行业分组展示</option>
+            <option value="dy_desc">股息率：高 → 低</option>
+            <option value="dist_asc">距买点空间：近 → 远</option>
+            <option value="pe_asc">PE 分位：低 → 高</option>
+            <option value="pb_asc">PB 分位：低 → 高</option>
+          </select>
+        </div>
+      </div>
+
+      <!-- Sector Pills -->
+      <div id="sectorTabs" class="flex items-center gap-1.5 overflow-x-auto pill-scroll pb-1"></div>
+    </section>
+
+    <!-- Main Stock Table Container -->
+    <section id="tableContainer" class="space-y-4"></section>
+
+    <!-- Footer Note -->
+    <footer class="text-xs text-stone-500 pt-2 pb-8 flex flex-wrap justify-between gap-2 border-t border-[#E7E0D3]">
+      <div>公式：预期股息率 = 预期每股税前分红 ÷ 收盘价；目标买价 = 预期每股分红 ÷ 行业强买点股息率。A 股红利税：持股满 1 年免税，1 个月~1 年 10%，≤1 个月 20%。</div>
+      <div>仅为个人数据观察记录，不构成投资建议或买卖要约。</div>
+    </footer>
+  </main>
+
+  <!-- Stock Detail & Dividend Calculator Modal -->
+  <div id="detailModal" class="fixed inset-0 z-50 hidden bg-stone-900/50 backdrop-blur-xs flex items-center justify-center p-3 sm:p-6">
+    <div class="bg-white rounded-2xl max-w-2xl w-full max-h-[90vh] overflow-y-auto shadow-2xl border border-stone-200">
+      <div class="sticky top-0 bg-white/95 backdrop-blur border-b border-stone-200 px-5 py-4 flex items-center justify-between">
+        <div>
+          <div class="flex items-center gap-2">
+            <h2 id="modalTitle" class="text-lg font-bold text-stone-900">--</h2>
+            <span id="modalCode" class="text-xs font-mono text-stone-500 bg-stone-100 px-2 py-0.5 rounded">--</span>
+            <span id="modalSector" class="text-xs font-medium text-sky-800 bg-sky-50 px-2 py-0.5 rounded">--</span>
+          </div>
+          <p id="modalRuleNote" class="text-xs text-stone-500 mt-0.5">--</p>
+        </div>
+        <button id="btnCloseDetail" type="button" class="w-8 h-8 rounded-full hover:bg-stone-100 flex items-center justify-center text-stone-500 text-lg">✕</button>
+      </div>
+
+      <div class="p-5 space-y-5">
+        <!-- Warnings / Anomalies Box -->
+        <div id="modalAlerts" class="hidden rounded-xl p-3.5 bg-orange-50 border border-orange-200 text-xs text-orange-900 space-y-1"></div>
+
+        <!-- Core Stats Grid -->
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
+          <div class="bg-[#FAF8F4] rounded-xl p-3 border border-[#EBE5DA]">
+            <div class="text-xs text-stone-500">预期股息率</div>
+            <div id="mDy" class="text-lg font-bold text-rose-700 tabular-nums mt-0.5">--</div>
+            <div id="mSpread" class="text-[11px] text-stone-500 mt-0.5">--</div>
+          </div>
+          <div class="bg-[#FAF8F4] rounded-xl p-3 border border-[#EBE5DA]">
+            <div class="text-xs text-stone-500">现价 / 目标买价</div>
+            <div id="mPriceTarget" class="text-lg font-bold text-stone-900 tabular-nums mt-0.5">--</div>
+            <div id="mDist" class="text-[11px] font-medium mt-0.5">--</div>
+          </div>
+          <div class="bg-[#FAF8F4] rounded-xl p-3 border border-[#EBE5DA]">
+            <div class="text-xs text-stone-500">PE / PB (5年分位)</div>
+            <div id="mVal" class="text-sm font-bold text-stone-900 tabular-nums mt-1">--</div>
+            <div id="mValPct" class="text-[11px] text-stone-500 mt-0.5">--</div>
+          </div>
+          <div class="bg-[#FAF8F4] rounded-xl p-3 border border-[#EBE5DA]">
+            <div class="text-xs text-stone-500">连续分红 / 频次</div>
+            <div id="mYears" class="text-lg font-bold text-stone-900 tabular-nums mt-0.5">--</div>
+            <div id="mFreq" class="text-[11px] text-stone-500 mt-0.5">--</div>
+          </div>
+        </div>
+
+        <!-- Financial Health Check -->
+        <div>
+          <h3 class="text-xs font-semibold uppercase tracking-wider text-stone-500 mb-2">基本面与分红可持续性体检</h3>
+          <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-xs">
+            <div class="rounded-lg border border-stone-200 p-2.5">
+              <div class="text-stone-500">最新利润增速</div>
+              <div id="mProfitYoy" class="font-semibold text-stone-800 mt-0.5 tabular-nums">--</div>
+            </div>
+            <div class="rounded-lg border border-stone-200 p-2.5">
+              <div class="text-stone-500">分红率 (Payout)</div>
+              <div id="mPayout" class="font-semibold text-stone-800 mt-0.5 tabular-nums">--</div>
+            </div>
+            <div class="rounded-lg border border-stone-200 p-2.5">
+              <div class="text-stone-500">现金流覆盖倍数</div>
+              <div id="mFcf" class="font-semibold text-stone-800 mt-0.5 tabular-nums">--</div>
+            </div>
+            <div class="rounded-lg border border-stone-200 p-2.5">
+              <div class="text-stone-500">ROE (TTM)</div>
+              <div id="mRoe" class="font-semibold text-stone-800 mt-0.5 tabular-nums">--</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Visual Comparison Chart -->
+        <div>
+          <h3 class="text-xs font-semibold uppercase tracking-wider text-stone-500 mb-2">股息率与行业买点门槛对比 (%)</h3>
+          <div class="relative h-48 bg-[#FAF8F4] rounded-xl p-3 border border-[#EBE5DA]">
+            <canvas id="detailChart"></canvas>
+          </div>
+        </div>
+
+        <!-- Interactive Target Buy Price & Income Calculator -->
+        <div class="rounded-xl bg-stone-900 text-white p-4 space-y-3">
+          <div class="flex items-center justify-between flex-wrap gap-2">
+            <h3 class="text-sm font-bold">💰 目标买入价与年化吃息计算器</h3>
+            <span class="text-[11px] text-stone-300">按 A 股 100 股（1 手）整手测算</span>
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
+            <label class="block">
+              <span class="text-stone-300">计划投入本金 (元)</span>
+              <input id="calcCapital" type="number" min="1000" step="10000" value="100000" class="mt-1 w-full rounded-lg bg-stone-800 border border-stone-700 px-3 py-1.5 text-white tabular-nums focus:outline-none focus:ring-1 focus:ring-amber-400" />
+            </label>
+            <label class="block">
+              <span class="text-stone-300">期望目标股息率 (%)</span>
+              <input id="calcTargetDy" type="number" min="1" max="15" step="0.1" value="5.0" class="mt-1 w-full rounded-lg bg-stone-800 border border-stone-700 px-3 py-1.5 text-white tabular-nums focus:outline-none focus:ring-1 focus:ring-amber-400" />
+            </label>
+            <label class="block">
+              <span class="text-stone-300">预计持股期限 (红利税)</span>
+              <select id="calcTax" class="mt-1 w-full rounded-lg bg-stone-800 border border-stone-700 px-3 py-1.5 text-white focus:outline-none focus:ring-1 focus:ring-amber-400">
+                <option value="0">满 1 年（免红利税 0%）</option>
+                <option value="0.1">1 个月~1 年（扣税 10%）</option>
+                <option value="0.2">1 个月以内（扣税 20%）</option>
+              </select>
+            </label>
+          </div>
+          <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-2 border-t border-stone-700 text-xs">
+            <div>
+              <div class="text-stone-400">反推目标买价</div>
+              <div id="calcResPrice" class="text-base font-bold text-amber-300 tabular-nums mt-0.5">--</div>
+            </div>
+            <div>
+              <div class="text-stone-400">按现价可买股数</div>
+              <div id="calcResShares" class="text-base font-bold text-white tabular-nums mt-0.5">--</div>
+            </div>
+            <div>
+              <div class="text-stone-400">预计年到手股息</div>
+              <div id="calcResAnnual" class="text-base font-bold text-emerald-400 tabular-nums mt-0.5">--</div>
+            </div>
+            <div>
+              <div class="text-stone-400">折合月均现金流</div>
+              <div id="calcResMonthly" class="text-base font-bold text-emerald-300 tabular-nums mt-0.5">--</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Sector Rules Editor Modal -->
+  <div id="rulesModal" class="fixed inset-0 z-50 hidden bg-stone-900/50 backdrop-blur-xs flex items-center justify-center p-3 sm:p-6">
+    <div class="bg-white rounded-2xl max-w-2xl w-full max-h-[88vh] overflow-y-auto shadow-2xl border border-stone-200">
+      <div class="sticky top-0 bg-white border-b border-stone-200 px-5 py-4 flex items-center justify-between">
+        <div>
+          <h2 class="text-lg font-bold text-stone-900">分行业买点阈值实时微调</h2>
+          <p class="text-xs text-stone-500">修改后立即重算全池目标买价与买卖信号（保存在当前浏览器）</p>
+        </div>
+        <button id="btnCloseRules" type="button" class="w-8 h-8 rounded-full hover:bg-stone-100 flex items-center justify-center text-stone-500 text-lg">✕</button>
+      </div>
+      <div class="p-5 space-y-4">
+        <div class="flex items-center justify-between bg-[#FAF8F4] p-3 rounded-xl border border-[#EBE5DA]">
+          <span class="text-sm font-medium text-stone-800">中国 10 年期国债收益率基准 (%)</span>
+          <input id="inputBondYield" type="number" step="0.05" min="0.5" max="6" class="w-24 px-2.5 py-1 text-sm text-right rounded-lg border border-stone-300 tabular-nums" />
+        </div>
+        <div id="rulesEditorList" class="space-y-2.5"></div>
+        <div class="flex items-center justify-end gap-2 pt-3 border-t border-stone-200">
+          <button id="btnResetRules" type="button" class="px-3.5 py-2 rounded-lg text-xs font-medium border border-stone-300 text-stone-700 hover:bg-stone-50">恢复默认阈值</button>
+          <button id="btnSaveRules" type="button" class="px-4 py-2 rounded-lg text-xs font-semibold bg-stone-900 text-white hover:bg-stone-800">应用并重算全池</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const DEFAULT_DATA = {
+  "updated_at": "2026-12-29 14:52 (初始基准快照 · 部署后每日自动更新)",
+  "updated_date": "2026-12-29",
+  "data_source": "原图51股基准快照（部署GitHub Actions后切换为AKShare每日实时数据）",
+  "china_10y_yield": 1.8,
+  "sector_rules": {
+    "银行": {
+      "strong_dy": 5.5,
+      "batch_dy": 4.8,
+      "low_dy": 3.5,
+      "max_val_pct": 40,
+      "val_anchor": "PB",
+      "note": "重点看PB分位、ROE与不良率/拨备覆盖率"
+    },
+    "保险": {
+      "strong_dy": 5.0,
+      "batch_dy": 4.5,
+      "low_dy": 3.2,
+      "max_val_pct": 45,
+      "val_anchor": "PB",
+      "note": "重点看PB/PE分位与利润增速稳定性"
+    },
+    "能源": {
+      "strong_dy": 5.5,
+      "batch_dy": 4.5,
+      "low_dy": 3.2,
+      "max_val_pct": 50,
+      "val_anchor": "PE",
+      "note": "周期属性强，需结合自由现金流与最新季报业绩防高股息陷阱"
+    },
+    "交通": {
+      "strong_dy": 5.0,
+      "batch_dy": 4.3,
+      "low_dy": 3.2,
+      "max_val_pct": 55,
+      "val_anchor": "PB",
+      "note": "高速/铁路现金流稳健；航运股周期波动大需加严排雷"
+    },
+    "基建": {
+      "strong_dy": 5.0,
+      "batch_dy": 4.2,
+      "low_dy": 3.0,
+      "max_val_pct": 30,
+      "val_anchor": "PB",
+      "note": "低PB但应收与负债高，重点校验经营现金流"
+    },
+    "通信": {
+      "strong_dy": 4.8,
+      "batch_dy": 4.2,
+      "low_dy": 3.0,
+      "max_val_pct": 55,
+      "val_anchor": "PE",
+      "note": "运营商现金流稳健，重点盯股息率分位与派息率趋势"
+    },
+    "公用事业": {
+      "strong_dy": 4.0,
+      "batch_dy": 3.5,
+      "low_dy": 2.8,
+      "max_val_pct": 60,
+      "val_anchor": "PE",
+      "note": "水电/环保类债属性强，估值溢价高，重点看近5年股息率分位"
+    },
+    "消费": {
+      "strong_dy": 4.0,
+      "batch_dy": 3.5,
+      "low_dy": 3.0,
+      "max_val_pct": 40,
+      "val_anchor": "PE",
+      "note": "白酒/家电兼顾盈利质量，要求PE分位合理且扣非增速未恶化"
+    },
+    "其他": {
+      "strong_dy": 5.5,
+      "batch_dy": 4.5,
+      "low_dy": 3.2,
+      "max_val_pct": 50,
+      "val_anchor": "PE",
+      "note": "严格校验分红率≤85%与自由现金流覆盖，防透支分红"
+    }
+  },
+  "stocks": [
+    {
+      "code": "600938",
+      "name": "中国海油",
+      "sector": "能源",
+      "is_financial": false,
+      "cyclical": false,
+      "price": 31.1,
+      "chg_pct": -0.13,
+      "dps_ttm": 1.29,
+      "expected_dps": 1.29,
+      "dy_ttm": 4.15,
+      "forward_dy": 4.15,
+      "bond_spread": 2.35,
+      "pe_ttm": 10.61,
+      "pe_5y_pct": 66,
+      "pb_mrq": 2.76,
+      "pb_5y_pct": 62,
+      "dy_5y_pct": null,
+      "continuous_years": 5,
+      "div_freq": "待首次抓取",
+      "last_ex_date": null,
+      "profit_yoy": null,
+      "roe_ttm": null,
+      "payout_ratio": null,
+      "fcf_coverage": null,
+      "debt_ratio": null,
+      "target_buy_price": 23.45,
+      "distance_to_buy_pct": 24.6,
+      "anomalies": [],
+      "warnings": [],
+      "orig_signal": "可分批买入",
+      "signal": "持有观望"
+    },
+    {
+      "code": "601857",
+      "name": "中国石油",
+      "sector": "能源",
+      "is_financial": false,
+      "cyclical": false,
+      "price": 12.83,
+      "chg_pct": -0.47,
+      "dps_ttm": 0.51,
+      "expected_dps": 0.51,
+      "dy_ttm": 3.98,
+      "forward_dy": 3.98,
+      "bond_spread": 2.18,
+      "pe_ttm": 11.52,
+      "pe_5y_pct": 91,
+      "pb_mrq": 1.44,
+      "pb_5y_pct": 98,
+      "dy_5y_pct": null,
+      "continuous_years": 19,
+      "div_freq": "待首次抓取",
+      "last_ex_date": null,
+      "profit_yoy": null,
+      "roe_ttm": null,
+      "payout_ratio": null,
+      "fcf_coverage": null,
+      "debt_ratio": null,
+      "target_buy_price": 9.27,
+      "distance_to_buy_pct": 27.75,
+      "anomalies": [],
+      "warnings": [],
+      "orig_signal": "持有观望",
+      "signal": "谨慎追高"
+    },
+    {
+      "code": "601088",
+      "name": "中国神华",
+      "sector": "能源",
+      "is_financial": false,
+      "cyclical": false,
+      "price": 51.53,
+      "chg_pct": -0.39,
+      "dps_ttm": 2.01,
+      "expected_dps": 2.01,
+      "dy_ttm": 3.9,
+      "forward_dy": 3.9,
+      "bond_spread": 2.1,
+      "pe_ttm": 15.55,
+      "pe_5y_pct": 97,
+      "pb_mrq": 2.51,
+      "pb_5y_pct": 99,
+      "dy_5y_pct": null,
+      "continuous_years": 19,
+      "div_freq": "待首次抓取",
+      "last_ex_date": null,
+      "profit_yoy": null,
+      "roe_ttm": null,
+      "payout_ratio": null,
+      "fcf_coverage": null,
+      "debt_ratio": null,
+      "target_buy_price": 36.55,
+      "distance_to_buy_pct": 29.07,
+      "anomalies": [],
+      "warnings": [],
+      "orig_signal": "谨慎追高",
+      "signal": "谨慎追高"
+    },
+    {
+      "code": "600028",
+      "name": "中国石化",
+      "sector": "能源",
+      "is_financial": false,
+      "cyclical": false,
+      "price": 5.83,
+      "chg_pct": -0.85,
+      "dps_ttm": 0.22,
+      "expected_dps": 0.22,
+      "dy_ttm": 3.72,
+      "forward_dy": 3.72,
+      "bond_spread": 1.92,
+      "pe_ttm": 14.88,
+      "pe_5y_pct": 77,
+      "pb_mrq": 0.84,
+      "pb_5y_pct": 58,
+      "dy_5y_pct": null,
+      "continuous_years": 25,
+      "div_freq": "待首次抓取",
+      "last_ex_date": null,
+      "profit_yoy": null,
+      "roe_ttm": null,
+      "payout_ratio": null,
+      "fcf_coverage": null,
+      "debt_ratio": null,
+      "target_buy_price": 4.0,
+      "distance_to_buy_pct": 31.39,
+      "anomalies": [],
+      "warnings": [],
+      "orig_signal": "谨慎追高",
+      "signal": "持有观望"
+    },
+    {
+      "code": "601225",
+      "name": "陕西煤业",
+      "sector": "能源",
+      "is_financial": false,
+      "cyclical": false,
+      "price": 28.82,
+      "chg_pct": -0.96,
+      "dps_ttm": 0.97,
+      "expected_dps": 0.97,
+      "dy_ttm": 3.36,
+      "forward_dy": 3.36,
+      "bond_spread": 1.56,
+      "pe_ttm": 8.29,
+      "pe_5y_pct": 90,
+      "pb_mrq": 2.6,
+      "pb_5y_pct": 87,
+      "dy_5y_pct": null,
+      "continuous_years": 10,
+      "div_freq": "待首次抓取",
+      "last_ex_date": null,
+      "profit_yoy": null,
+      "roe_ttm": null,
+      "payout_ratio": null,
+      "fcf_coverage": null,
+      "debt_ratio": null,
+      "target_buy_price": 17.64,
+      "distance_to_buy_pct": 38.79,
+      "anomalies": [],
+      "warnings": [],
+      "orig_signal": "谨慎追高",
+      "signal": "谨慎追高"
+    },
+    {
+      "code": "600188",
+      "name": "兖矿能源",
+      "sector": "能源",
+      "is_financial": false,
+      "cyclical": false,
+      "price": 17.64,
+      "chg_pct": -1.51,
+      "dps_ttm": 0.52,
+      "expected_dps": 0.52,
+      "dy_ttm": 2.95,
+      "forward_dy": 2.95,
+      "bond_spread": 1.15,
+      "pe_ttm": 8.93,
+      "pe_5y_pct": 75,
+      "pb_mrq": 1.55,
+      "pb_5y_pct": 23,
+      "dy_5y_pct": null,
+      "continuous_years": 29,
+      "div_freq": "待首次抓取",
+      "last_ex_date": null,
+      "profit_yoy": null,
+      "roe_ttm": null,
+      "payout_ratio": null,
+      "fcf_coverage": null,
+      "debt_ratio": null,
+      "target_buy_price": 9.45,
+      "distance_to_buy_pct": 46.43,
+      "anomalies": [],
+      "warnings": [],
+      "orig_signal": "股息率偏低",
+      "signal": "股息率偏低"
+    },
+    {
+      "code": "600941",
+      "name": "中国移动",
+      "sector": "通信",
+      "is_financial": false,
+      "cyclical": false,
+      "price": 104.91,
+      "chg_pct": -1.26,
+      "dps_ttm": 4.71,
+      "expected_dps": 4.71,
+      "dy_ttm": 4.49,
+      "forward_dy": 4.49,
+      "bond_spread": 2.69,
+      "pe_ttm": 17.77,
+      "pe_5y_pct": 94,
+      "pb_mrq": 35.39,
+      "pb_5y_pct": 64,
+      "dy_5y_pct": null,
+      "continuous_years": 5,
+      "div_freq": "待首次抓取",
+      "last_ex_date": null,
+      "profit_yoy": null,
+      "roe_ttm": null,
+      "payout_ratio": null,
+      "fcf_coverage": null,
+      "debt_ratio": null,
+      "target_buy_price": 98.12,
+      "distance_to_buy_pct": 6.47,
+      "anomalies": [
+        "原图PB=35.39异常（待首次AKShare抓取自动修复）"
+      ],
+      "warnings": [],
+      "orig_signal": "持有观望",
+      "signal": "可分批买入"
+    },
+    {
+      "code": "601728",
+      "name": "中国电信",
+      "sector": "通信",
+      "is_financial": false,
+      "cyclical": false,
+      "price": 7.15,
+      "chg_pct": -1.24,
+      "dps_ttm": 0.25,
+      "expected_dps": 0.25,
+      "dy_ttm": 3.52,
+      "forward_dy": 3.52,
+      "bond_spread": 1.72,
+      "pe_ttm": 22.84,
+      "pe_5y_pct": 98,
+      "pb_mrq": 1.41,
+      "pb_5y_pct": 84,
+      "dy_5y_pct": null,
+      "continuous_years": 5,
+      "div_freq": "待首次抓取",
+      "last_ex_date": null,
+      "profit_yoy": null,
+      "roe_ttm": null,
+      "payout_ratio": null,
+      "fcf_coverage": null,
+      "debt_ratio": null,
+      "target_buy_price": 5.21,
+      "distance_to_buy_pct": 27.13,
+      "anomalies": [],
+      "warnings": [],
+      "orig_signal": "谨慎追高",
+      "signal": "谨慎追高"
+    },
+    {
+      "code": "600050",
+      "name": "中国联通",
+      "sector": "通信",
+      "is_financial": false,
+      "cyclical": false,
+      "price": 4.28,
+      "chg_pct": -1.38,
+      "dps_ttm": 0.05,
+      "expected_dps": 0.05,
+      "dy_ttm": 1.22,
+      "forward_dy": 1.22,
+      "bond_spread": -0.58,
+      "pe_ttm": 9.5,
+      "pe_5y_pct": 88,
+      "pb_mrq": 0.77,
+      "pb_5y_pct": 17,
+      "dy_5y_pct": null,
+      "continuous_years": 9,
+      "div_freq": "待首次抓取",
+      "last_ex_date": null,
+      "profit_yoy": null,
+      "roe_ttm": null,
+      "payout_ratio": null,
+      "fcf_coverage": null,
+      "debt_ratio": null,
+      "target_buy_price": 1.04,
+      "distance_to_buy_pct": 75.7,
+      "anomalies": [],
+      "warnings": [],
+      "orig_signal": "股息率偏低",
+      "signal": "股息率偏低"
+    },
+    {
+      "code": "601336",
+      "name": "新华保险",
+      "sector": "保险",
+      "is_financial": true,
+      "cyclical": false,
+      "price": 52.05,
+      "chg_pct": 0.48,
+      "dps_ttm": 2.79,
+      "expected_dps": 2.79,
+      "dy_ttm": 5.36,
+      "forward_dy": 5.36,
+      "bond_spread": 3.56,
+      "pe_ttm": 6.31,
+      "pe_5y_pct": 23,
+      "pb_mrq": 1.17,
+      "pb_5y_pct": 49,
+      "dy_5y_pct": null,
+      "continuous_years": 13,
+      "div_freq": "待首次抓取",
+      "last_ex_date": null,
+      "profit_yoy": null,
+      "roe_ttm": null,
+      "payout_ratio": null,
+      "fcf_coverage": null,
+      "debt_ratio": null,
+      "target_buy_price": 55.8,
+      "distance_to_buy_pct": -7.2,
+      "anomalies": [],
+      "warnings": [],
+      "orig_signal": "建议买入",
+      "signal": "建议买入"
+    },
+    {
+      "code": "601318",
+      "name": "中国平安",
+      "sector": "保险",
+      "is_financial": true,
+      "cyclical": false,
+      "price": 55.38,
+      "chg_pct": 0.51,
+      "dps_ttm": 2.73,
+      "expected_dps": 2.73,
+      "dy_ttm": 4.93,
+      "forward_dy": 4.93,
+      "bond_spread": 3.13,
+      "pe_ttm": 8.23,
+      "pe_5y_pct": 97,
+      "pb_mrq": 0.96,
+      "pb_5y_pct": 41,
+      "dy_5y_pct": null,
+      "continuous_years": 20,
+      "div_freq": "待首次抓取",
+      "last_ex_date": null,
+      "profit_yoy": null,
+      "roe_ttm": null,
+      "payout_ratio": null,
+      "fcf_coverage": null,
+      "debt_ratio": null,
+      "target_buy_price": 54.6,
+      "distance_to_buy_pct": 1.41,
+      "anomalies": [],
+      "warnings": [],
+      "orig_signal": "可分批买入",
+      "signal": "可分批买入"
+    },
+    {
+      "code": "601601",
+      "name": "中国太保",
+      "sector": "保险",
+      "is_financial": true,
+      "cyclical": false,
+      "price": 32.02,
+      "chg_pct": 1.39,
+      "dps_ttm": 1.57,
+      "expected_dps": 1.57,
+      "dy_ttm": 4.9,
+      "forward_dy": 4.9,
+      "bond_spread": 3.1,
+      "pe_ttm": 6.72,
+      "pe_5y_pct": 16,
+      "pb_mrq": 0.93,
+      "pb_5y_pct": 13,
+      "dy_5y_pct": null,
+      "continuous_years": 19,
+      "div_freq": "待首次抓取",
+      "last_ex_date": null,
+      "profit_yoy": null,
+      "roe_ttm": null,
+      "payout_ratio": null,
+      "fcf_coverage": null,
+      "debt_ratio": null,
+      "target_buy_price": 31.4,
+      "distance_to_buy_pct": 1.94,
+      "anomalies": [],
+      "warnings": [],
+      "orig_signal": "可分批买入",
+      "signal": "可分批买入"
+    },
+    {
+      "code": "600377",
+      "name": "宁沪高速",
+      "sector": "交通",
+      "is_financial": false,
+      "cyclical": false,
+      "price": 14.41,
+      "chg_pct": -0.62,
+      "dps_ttm": 0.74,
+      "expected_dps": 0.74,
+      "dy_ttm": 5.14,
+      "forward_dy": 5.14,
+      "bond_spread": 3.34,
+      "pe_ttm": 14.98,
+      "pe_5y_pct": 84,
+      "pb_mrq": 1.64,
+      "pb_5y_pct": 63,
+      "dy_5y_pct": null,
+      "continuous_years": 26,
+      "div_freq": "待首次抓取",
+      "last_ex_date": null,
+      "profit_yoy": null,
+      "roe_ttm": null,
+      "payout_ratio": null,
+      "fcf_coverage": null,
+      "debt_ratio": null,
+      "target_buy_price": 14.8,
+      "distance_to_buy_pct": -2.71,
+      "anomalies": [],
+      "warnings": [],
+      "orig_signal": "持有观望",
+      "signal": "建议买入"
+    },
+    {
+      "code": "601919",
+      "name": "中远海控",
+      "sector": "交通",
+      "is_financial": false,
+      "cyclical": true,
+      "price": 18.86,
+      "chg_pct": 0.05,
+      "dps_ttm": 0.87,
+      "expected_dps": 0.87,
+      "dy_ttm": 4.61,
+      "forward_dy": 4.61,
+      "bond_spread": 2.81,
+      "pe_ttm": 7.32,
+      "pe_5y_pct": 82,
+      "pb_mrq": 1.19,
+      "pb_5y_pct": 74,
+      "dy_5y_pct": null,
+      "continuous_years": 5,
+      "div_freq": "待首次抓取",
+      "last_ex_date": null,
+      "profit_yoy": null,
+      "roe_ttm": null,
+      "payout_ratio": null,
+      "fcf_coverage": null,
+      "debt_ratio": null,
+      "target_buy_price": 17.4,
+      "distance_to_buy_pct": 7.74,
+      "anomalies": [],
+      "warnings": [
+        "强周期航运标的，历史高股息波动大"
+      ],
+      "orig_signal": "谨慎追高",
+      "signal": "可分批买入"
+    },
+    {
+      "code": "601006",
+      "name": "大秦铁路",
+      "sector": "交通",
+      "is_financial": false,
+      "cyclical": false,
+      "price": 4.82,
+      "chg_pct": -0.82,
+      "dps_ttm": 0.22,
+      "expected_dps": 0.22,
+      "dy_ttm": 4.6,
+      "forward_dy": 4.6,
+      "bond_spread": 2.8,
+      "pe_ttm": 14.9,
+      "pe_5y_pct": 91,
+      "pb_mrq": 0.58,
+      "pb_5y_pct": 5,
+      "dy_5y_pct": null,
+      "continuous_years": 20,
+      "div_freq": "待首次抓取",
+      "last_ex_date": null,
+      "profit_yoy": null,
+      "roe_ttm": null,
+      "payout_ratio": null,
+      "fcf_coverage": null,
+      "debt_ratio": null,
+      "target_buy_price": 4.4,
+      "distance_to_buy_pct": 8.71,
+      "anomalies": [],
+      "warnings": [],
+      "orig_signal": "可分批买入",
+      "signal": "可分批买入"
+    },
+    {
+      "code": "000429",
+      "name": "粤高速A",
+      "sector": "交通",
+      "is_financial": false,
+      "cyclical": false,
+      "price": 14.49,
+      "chg_pct": 0.56,
+      "dps_ttm": 0.6,
+      "expected_dps": 0.6,
+      "dy_ttm": 4.17,
+      "forward_dy": 4.17,
+      "bond_spread": 2.37,
+      "pe_ttm": 13.86,
+      "pe_5y_pct": 99,
+      "pb_mrq": 2.73,
+      "pb_5y_pct": 94,
+      "dy_5y_pct": null,
+      "continuous_years": 29,
+      "div_freq": "待首次抓取",
+      "last_ex_date": null,
+      "profit_yoy": null,
+      "roe_ttm": null,
+      "payout_ratio": null,
+      "fcf_coverage": null,
+      "debt_ratio": null,
+      "target_buy_price": 12.0,
+      "distance_to_buy_pct": 17.18,
+      "anomalies": [],
+      "warnings": [],
+      "orig_signal": "持有观望",
+      "signal": "谨慎追高"
+    },
+    {
+      "code": "601668",
+      "name": "中国建筑",
+      "sector": "基建",
+      "is_financial": false,
+      "cyclical": false,
+      "price": 4.78,
+      "chg_pct": -0.42,
+      "dps_ttm": 0.27,
+      "expected_dps": 0.27,
+      "dy_ttm": 5.69,
+      "forward_dy": 5.69,
+      "bond_spread": 3.89,
+      "pe_ttm": 4.7,
+      "pe_5y_pct": 100,
+      "pb_mrq": 0.39,
+      "pb_5y_pct": 10,
+      "dy_5y_pct": null,
+      "continuous_years": 17,
+      "div_freq": "待首次抓取",
+      "last_ex_date": null,
+      "profit_yoy": null,
+      "roe_ttm": null,
+      "payout_ratio": null,
+      "fcf_coverage": null,
+      "debt_ratio": null,
+      "target_buy_price": 5.4,
+      "distance_to_buy_pct": -12.97,
+      "anomalies": [],
+      "warnings": [],
+      "orig_signal": "持有观望",
+      "signal": "建议买入"
+    },
+    {
+      "code": "601186",
+      "name": "中国铁建",
+      "sector": "基建",
+      "is_financial": false,
+      "cyclical": false,
+      "price": 6.08,
+      "chg_pct": -0.65,
+      "dps_ttm": 0.3,
+      "expected_dps": 0.3,
+      "dy_ttm": 4.93,
+      "forward_dy": 4.93,
+      "bond_spread": 3.13,
+      "pe_ttm": 5.55,
+      "pe_5y_pct": 100,
+      "pb_mrq": 0.24,
+      "pb_5y_pct": 6,
+      "dy_5y_pct": null,
+      "continuous_years": 18,
+      "div_freq": "待首次抓取",
+      "last_ex_date": null,
+      "profit_yoy": null,
+      "roe_ttm": null,
+      "payout_ratio": null,
+      "fcf_coverage": null,
+      "debt_ratio": null,
+      "target_buy_price": 6.0,
+      "distance_to_buy_pct": 1.32,
+      "anomalies": [],
+      "warnings": [],
+      "orig_signal": "可分批买入",
+      "signal": "可分批买入"
+    },
+    {
+      "code": "601390",
+      "name": "中国中铁",
+      "sector": "基建",
+      "is_financial": false,
+      "cyclical": false,
+      "price": 4.35,
+      "chg_pct": -1.14,
+      "dps_ttm": 0.15,
+      "expected_dps": 0.15,
+      "dy_ttm": 3.44,
+      "forward_dy": 3.44,
+      "bond_spread": 1.64,
+      "pe_ttm": 5.03,
+      "pe_5y_pct": 81,
+      "pb_mrq": 0.29,
+      "pb_5y_pct": 6,
+      "dy_5y_pct": null,
+      "continuous_years": 17,
+      "div_freq": "待首次抓取",
+      "last_ex_date": null,
+      "profit_yoy": null,
+      "roe_ttm": null,
+      "payout_ratio": null,
+      "fcf_coverage": null,
+      "debt_ratio": null,
+      "target_buy_price": 3.0,
+      "distance_to_buy_pct": 31.03,
+      "anomalies": [],
+      "warnings": [],
+      "orig_signal": "持有观望",
+      "signal": "持有观望"
+    },
+    {
+      "code": "600039",
+      "name": "四川路桥",
+      "sector": "基建",
+      "is_financial": false,
+      "cyclical": false,
+      "price": 8.6,
+      "chg_pct": -3.48,
+      "dps_ttm": 0.0,
+      "expected_dps": 0.0,
+      "dy_ttm": 0.0,
+      "forward_dy": 0.0,
+      "bond_spread": -1.8,
+      "pe_ttm": 10.01,
+      "pe_5y_pct": 60,
+      "pb_mrq": 1.39,
+      "pb_5y_pct": 21,
+      "dy_5y_pct": null,
+      "continuous_years": 0,
+      "div_freq": "待首次抓取",
+      "last_ex_date": null,
+      "profit_yoy": null,
+      "roe_ttm": null,
+      "payout_ratio": null,
+      "fcf_coverage": null,
+      "debt_ratio": null,
+      "target_buy_price": null,
+      "distance_to_buy_pct": null,
+      "anomalies": [
+        "原图分红为0.00（待首次抓取交叉复核）"
+      ],
+      "warnings": [],
+      "orig_signal": "股息率偏低",
+      "signal": "股息率偏低"
+    },
+    {
+      "code": "600015",
+      "name": "华夏银行",
+      "sector": "银行",
+      "is_financial": true,
+      "cyclical": false,
+      "price": 6.94,
+      "chg_pct": 0.58,
+      "dps_ttm": 0.42,
+      "expected_dps": 0.42,
+      "dy_ttm": 6.05,
+      "forward_dy": 6.05,
+      "bond_spread": 4.25,
+      "pe_ttm": 4.5,
+      "pe_5y_pct": 89,
+      "pb_mrq": 0.34,
+      "pb_5y_pct": 27,
+      "dy_5y_pct": null,
+      "continuous_years": 24,
+      "div_freq": "待首次抓取",
+      "last_ex_date": null,
+      "profit_yoy": null,
+      "roe_ttm": null,
+      "payout_ratio": null,
+      "fcf_coverage": null,
+      "debt_ratio": null,
+      "target_buy_price": 7.64,
+      "distance_to_buy_pct": -10.09,
+      "anomalies": [],
+      "warnings": [],
+      "orig_signal": "可分批买入",
+      "signal": "建议买入"
+    },
+    {
+      "code": "601658",
+      "name": "邮储银行",
+      "sector": "银行",
+      "is_financial": true,
+      "cyclical": false,
+      "price": 5.84,
+      "chg_pct": 0.69,
+      "dps_ttm": 0.35,
+      "expected_dps": 0.35,
+      "dy_ttm": 6.02,
+      "forward_dy": 6.02,
+      "bond_spread": 4.22,
+      "pe_ttm": 7.7,
+      "pe_5y_pct": 96,
+      "pb_mrq": 0.65,
+      "pb_5y_pct": 56,
+      "dy_5y_pct": null,
+      "continuous_years": 7,
+      "div_freq": "待首次抓取",
+      "last_ex_date": null,
+      "profit_yoy": null,
+      "roe_ttm": null,
+      "payout_ratio": null,
+      "fcf_coverage": null,
+      "debt_ratio": null,
+      "target_buy_price": 6.36,
+      "distance_to_buy_pct": -8.9,
+      "anomalies": [],
+      "warnings": [],
+      "orig_signal": "可分批买入",
+      "signal": "可分批买入"
+    },
+    {
+      "code": "601229",
+      "name": "上海银行",
+      "sector": "银行",
+      "is_financial": true,
+      "cyclical": false,
+      "price": 8.87,
+      "chg_pct": 0.91,
+      "dps_ttm": 0.52,
+      "expected_dps": 0.52,
+      "dy_ttm": 5.86,
+      "forward_dy": 5.86,
+      "bond_spread": 4.06,
+      "pe_ttm": 6.4,
+      "pe_5y_pct": 94,
+      "pb_mrq": 0.5,
+      "pb_5y_pct": 45,
+      "dy_5y_pct": null,
+      "continuous_years": 10,
+      "div_freq": "待首次抓取",
+      "last_ex_date": null,
+      "profit_yoy": null,
+      "roe_ttm": null,
+      "payout_ratio": null,
+      "fcf_coverage": null,
+      "debt_ratio": null,
+      "target_buy_price": 9.45,
+      "distance_to_buy_pct": -6.54,
+      "anomalies": [],
+      "warnings": [],
+      "orig_signal": "建议买入",
+      "signal": "建议买入"
+    },
+    {
+      "code": "601818",
+      "name": "光大银行",
+      "sector": "银行",
+      "is_financial": true,
+      "cyclical": false,
+      "price": 3.26,
+      "chg_pct": 0.93,
+      "dps_ttm": 0.17,
+      "expected_dps": 0.17,
+      "dy_ttm": 5.37,
+      "forward_dy": 5.37,
+      "bond_spread": 3.57,
+      "pe_ttm": 6.35,
+      "pe_5y_pct": 98,
+      "pb_mrq": 0.37,
+      "pb_5y_pct": 9,
+      "dy_5y_pct": null,
+      "continuous_years": 16,
+      "div_freq": "待首次抓取",
+      "last_ex_date": null,
+      "profit_yoy": null,
+      "roe_ttm": null,
+      "payout_ratio": null,
+      "fcf_coverage": null,
+      "debt_ratio": null,
+      "target_buy_price": 3.09,
+      "distance_to_buy_pct": 5.21,
+      "anomalies": [],
+      "warnings": [],
+      "orig_signal": "持有观望",
+      "signal": "可分批买入"
+    },
+    {
+      "code": "601166",
+      "name": "兴业银行",
+      "sector": "银行",
+      "is_financial": true,
+      "cyclical": false,
+      "price": 20.15,
+      "chg_pct": 0.7,
+      "dps_ttm": 1.07,
+      "expected_dps": 1.07,
+      "dy_ttm": 5.29,
+      "forward_dy": 5.29,
+      "bond_spread": 3.49,
+      "pe_ttm": 5.68,
+      "pe_5y_pct": 60,
+      "pb_mrq": 0.5,
+      "pb_5y_pct": 30,
+      "dy_5y_pct": null,
+      "continuous_years": 20,
+      "div_freq": "待首次抓取",
+      "last_ex_date": null,
+      "profit_yoy": null,
+      "roe_ttm": null,
+      "payout_ratio": null,
+      "fcf_coverage": null,
+      "debt_ratio": null,
+      "target_buy_price": 19.45,
+      "distance_to_buy_pct": 3.47,
+      "anomalies": [],
+      "warnings": [],
+      "orig_signal": "持有观望",
+      "signal": "可分批买入"
+    },
+    {
+      "code": "000001",
+      "name": "平安银行",
+      "sector": "银行",
+      "is_financial": true,
+      "cyclical": false,
+      "price": 12.15,
+      "chg_pct": 0.58,
+      "dps_ttm": 0.61,
+      "expected_dps": 0.61,
+      "dy_ttm": 5.01,
+      "forward_dy": 5.01,
+      "bond_spread": 3.21,
+      "pe_ttm": 5.42,
+      "pe_5y_pct": 74,
+      "pb_mrq": 0.49,
+      "pb_5y_pct": 23,
+      "dy_5y_pct": null,
+      "continuous_years": 15,
+      "div_freq": "待首次抓取",
+      "last_ex_date": null,
+      "profit_yoy": null,
+      "roe_ttm": null,
+      "payout_ratio": null,
+      "fcf_coverage": null,
+      "debt_ratio": null,
+      "target_buy_price": 11.09,
+      "distance_to_buy_pct": 8.72,
+      "anomalies": [],
+      "warnings": [],
+      "orig_signal": "持有观望",
+      "signal": "可分批买入"
+    },
+    {
+      "code": "600036",
+      "name": "招商银行",
+      "sector": "银行",
+      "is_financial": true,
+      "cyclical": false,
+      "price": 44.85,
+      "chg_pct": 1.42,
+      "dps_ttm": 2.02,
+      "expected_dps": 2.02,
+      "dy_ttm": 4.49,
+      "forward_dy": 4.49,
+      "bond_spread": 2.69,
+      "pe_ttm": 7.36,
+      "pe_5y_pct": 85,
+      "pb_mrq": 0.96,
+      "pb_5y_pct": 37,
+      "dy_5y_pct": null,
+      "continuous_years": 24,
+      "div_freq": "待首次抓取",
+      "last_ex_date": null,
+      "profit_yoy": null,
+      "roe_ttm": null,
+      "payout_ratio": null,
+      "fcf_coverage": null,
+      "debt_ratio": null,
+      "target_buy_price": 36.73,
+      "distance_to_buy_pct": 18.1,
+      "anomalies": [],
+      "warnings": [],
+      "orig_signal": "谨慎追高",
+      "signal": "持有观望"
+    },
+    {
+      "code": "600919",
+      "name": "江苏银行",
+      "sector": "银行",
+      "is_financial": true,
+      "cyclical": false,
+      "price": 13.75,
+      "chg_pct": 2.61,
+      "dps_ttm": 0.56,
+      "expected_dps": 0.56,
+      "dy_ttm": 4.1,
+      "forward_dy": 4.1,
+      "bond_spread": 2.3,
+      "pe_ttm": 6.49,
+      "pe_5y_pct": 96,
+      "pb_mrq": 0.9,
+      "pb_5y_pct": 96,
+      "dy_5y_pct": null,
+      "continuous_years": 10,
+      "div_freq": "待首次抓取",
+      "last_ex_date": null,
+      "profit_yoy": null,
+      "roe_ttm": null,
+      "payout_ratio": null,
+      "fcf_coverage": null,
+      "debt_ratio": null,
+      "target_buy_price": 10.18,
+      "distance_to_buy_pct": 25.96,
+      "anomalies": [],
+      "warnings": [],
+      "orig_signal": "谨慎追高",
+      "signal": "谨慎追高"
+    },
+    {
+      "code": "601328",
+      "name": "交通银行",
+      "sector": "银行",
+      "is_financial": true,
+      "cyclical": false,
+      "price": 8.98,
+      "chg_pct": 1.01,
+      "dps_ttm": 0.34,
+      "expected_dps": 0.34,
+      "dy_ttm": 3.75,
+      "forward_dy": 3.75,
+      "bond_spread": 1.95,
+      "pe_ttm": 7.89,
+      "pe_5y_pct": 99,
+      "pb_mrq": 0.6,
+      "pb_5y_pct": 94,
+      "dy_5y_pct": null,
+      "continuous_years": 19,
+      "div_freq": "待首次抓取",
+      "last_ex_date": null,
+      "profit_yoy": null,
+      "roe_ttm": null,
+      "payout_ratio": null,
+      "fcf_coverage": null,
+      "debt_ratio": null,
+      "target_buy_price": 6.18,
+      "distance_to_buy_pct": 31.18,
+      "anomalies": [],
+      "warnings": [],
+      "orig_signal": "谨慎追高",
+      "signal": "谨慎追高"
+    },
+    {
+      "code": "601398",
+      "name": "工商银行",
+      "sector": "银行",
+      "is_financial": true,
+      "cyclical": false,
+      "price": 8.95,
+      "chg_pct": 0.56,
+      "dps_ttm": 0.32,
+      "expected_dps": 0.32,
+      "dy_ttm": 3.58,
+      "forward_dy": 3.58,
+      "bond_spread": 1.78,
+      "pe_ttm": 8.24,
+      "pe_5y_pct": 98,
+      "pb_mrq": 0.73,
+      "pb_5y_pct": 95,
+      "dy_5y_pct": null,
+      "continuous_years": 20,
+      "div_freq": "待首次抓取",
+      "last_ex_date": null,
+      "profit_yoy": null,
+      "roe_ttm": null,
+      "payout_ratio": null,
+      "fcf_coverage": null,
+      "debt_ratio": null,
+      "target_buy_price": 5.82,
+      "distance_to_buy_pct": 34.97,
+      "anomalies": [],
+      "warnings": [],
+      "orig_signal": "持有观望",
+      "signal": "谨慎追高"
+    },
+    {
+      "code": "601939",
+      "name": "建设银行",
+      "sector": "银行",
+      "is_financial": true,
+      "cyclical": false,
+      "price": 11.77,
+      "chg_pct": 0.43,
+      "dps_ttm": 0.4,
+      "expected_dps": 0.4,
+      "dy_ttm": 3.43,
+      "forward_dy": 3.43,
+      "bond_spread": 1.63,
+      "pe_ttm": 8.63,
+      "pe_5y_pct": 96,
+      "pb_mrq": 0.78,
+      "pb_5y_pct": 95,
+      "dy_5y_pct": null,
+      "continuous_years": 19,
+      "div_freq": "待首次抓取",
+      "last_ex_date": null,
+      "profit_yoy": null,
+      "roe_ttm": null,
+      "payout_ratio": null,
+      "fcf_coverage": null,
+      "debt_ratio": null,
+      "target_buy_price": 7.27,
+      "distance_to_buy_pct": 38.23,
+      "anomalies": [],
+      "warnings": [],
+      "orig_signal": "持有观望",
+      "signal": "股息率偏低"
+    },
+    {
+      "code": "601988",
+      "name": "中国银行",
+      "sector": "银行",
+      "is_financial": true,
+      "cyclical": false,
+      "price": 6.98,
+      "chg_pct": 0.58,
+      "dps_ttm": 0.24,
+      "expected_dps": 0.24,
+      "dy_ttm": 3.38,
+      "forward_dy": 3.38,
+      "bond_spread": 1.58,
+      "pe_ttm": 8.41,
+      "pe_5y_pct": 96,
+      "pb_mrq": 0.7,
+      "pb_5y_pct": 95,
+      "dy_5y_pct": null,
+      "continuous_years": 20,
+      "div_freq": "待首次抓取",
+      "last_ex_date": null,
+      "profit_yoy": null,
+      "roe_ttm": null,
+      "payout_ratio": null,
+      "fcf_coverage": null,
+      "debt_ratio": null,
+      "target_buy_price": 4.36,
+      "distance_to_buy_pct": 37.54,
+      "anomalies": [],
+      "warnings": [],
+      "orig_signal": "持有观望",
+      "signal": "股息率偏低"
+    },
+    {
+      "code": "601288",
+      "name": "农业银行",
+      "sector": "银行",
+      "is_financial": true,
+      "cyclical": false,
+      "price": 7.75,
+      "chg_pct": 1.57,
+      "dps_ttm": 0.26,
+      "expected_dps": 0.26,
+      "dy_ttm": 3.35,
+      "forward_dy": 3.35,
+      "bond_spread": 1.55,
+      "pe_ttm": 8.83,
+      "pe_5y_pct": 92,
+      "pb_mrq": 0.8,
+      "pb_5y_pct": 89,
+      "dy_5y_pct": null,
+      "continuous_years": 16,
+      "div_freq": "待首次抓取",
+      "last_ex_date": null,
+      "profit_yoy": null,
+      "roe_ttm": null,
+      "payout_ratio": null,
+      "fcf_coverage": null,
+      "debt_ratio": null,
+      "target_buy_price": 4.73,
+      "distance_to_buy_pct": 38.97,
+      "anomalies": [],
+      "warnings": [],
+      "orig_signal": "谨慎追高",
+      "signal": "股息率偏低"
+    },
+    {
+      "code": "600398",
+      "name": "海澜之家",
+      "sector": "其他",
+      "is_financial": false,
+      "cyclical": false,
+      "price": 6.72,
+      "chg_pct": 0.0,
+      "dps_ttm": 0.68,
+      "expected_dps": 0.68,
+      "dy_ttm": 10.12,
+      "forward_dy": 10.12,
+      "bond_spread": 8.32,
+      "pe_ttm": 16.28,
+      "pe_5y_pct": 95,
+      "pb_mrq": 0.59,
+      "pb_5y_pct": 84,
+      "dy_5y_pct": null,
+      "continuous_years": 18,
+      "div_freq": "待首次抓取",
+      "last_ex_date": null,
+      "profit_yoy": null,
+      "roe_ttm": null,
+      "payout_ratio": null,
+      "fcf_coverage": null,
+      "debt_ratio": null,
+      "target_buy_price": 12.36,
+      "distance_to_buy_pct": -83.93,
+      "anomalies": [
+        "原图PB=0.59偏低失真，且需核验高分红率可持续性"
+      ],
+      "warnings": [],
+      "orig_signal": "可分批买入",
+      "signal": "可分批买入"
+    },
+    {
+      "code": "600750",
+      "name": "华润江中",
+      "sector": "其他",
+      "is_financial": false,
+      "cyclical": false,
+      "price": 22.71,
+      "chg_pct": -0.31,
+      "dps_ttm": 1.38,
+      "expected_dps": 1.38,
+      "dy_ttm": 6.08,
+      "forward_dy": 6.08,
+      "bond_spread": 4.28,
+      "pe_ttm": 15.46,
+      "pe_5y_pct": 14,
+      "pb_mrq": 3.83,
+      "pb_5y_pct": 82,
+      "dy_5y_pct": null,
+      "continuous_years": 26,
+      "div_freq": "待首次抓取",
+      "last_ex_date": null,
+      "profit_yoy": null,
+      "roe_ttm": null,
+      "payout_ratio": null,
+      "fcf_coverage": null,
+      "debt_ratio": null,
+      "target_buy_price": 25.09,
+      "distance_to_buy_pct": -10.48,
+      "anomalies": [],
+      "warnings": [],
+      "orig_signal": "建议买入",
+      "signal": "建议买入"
+    },
+    {
+      "code": "600066",
+      "name": "宇通客车",
+      "sector": "其他",
+      "is_financial": false,
+      "cyclical": false,
+      "price": 34.16,
+      "chg_pct": 0.95,
+      "dps_ttm": 2.0,
+      "expected_dps": 2.0,
+      "dy_ttm": 5.85,
+      "forward_dy": 5.85,
+      "bond_spread": 4.05,
+      "pe_ttm": 13.83,
+      "pe_5y_pct": 22,
+      "pb_mrq": 5.29,
+      "pb_5y_pct": 94,
+      "dy_5y_pct": null,
+      "continuous_years": 23,
+      "div_freq": "待首次抓取",
+      "last_ex_date": null,
+      "profit_yoy": null,
+      "roe_ttm": null,
+      "payout_ratio": null,
+      "fcf_coverage": null,
+      "debt_ratio": null,
+      "target_buy_price": 36.36,
+      "distance_to_buy_pct": -6.44,
+      "anomalies": [],
+      "warnings": [],
+      "orig_signal": "持有观望",
+      "signal": "建议买入"
+    },
+    {
+      "code": "002027",
+      "name": "分众传媒",
+      "sector": "其他",
+      "is_financial": false,
+      "cyclical": false,
+      "price": 5.51,
+      "chg_pct": -1.61,
+      "dps_ttm": 0.24,
+      "expected_dps": 0.24,
+      "dy_ttm": 4.36,
+      "forward_dy": 4.36,
+      "bond_spread": 2.56,
+      "pe_ttm": 25.21,
+      "pe_5y_pct": 84,
+      "pb_mrq": 0.12,
+      "pb_5y_pct": 42,
+      "dy_5y_pct": null,
+      "continuous_years": 11,
+      "div_freq": "待首次抓取",
+      "last_ex_date": null,
+      "profit_yoy": null,
+      "roe_ttm": null,
+      "payout_ratio": null,
+      "fcf_coverage": null,
+      "debt_ratio": null,
+      "target_buy_price": 4.36,
+      "distance_to_buy_pct": 20.87,
+      "anomalies": [
+        "原图PB=0.12异常（待首次AKShare抓取自动修复）"
+      ],
+      "warnings": [],
+      "orig_signal": "谨慎追高",
+      "signal": "谨慎追高"
+    },
+    {
+      "code": "600461",
+      "name": "洪城环境",
+      "sector": "公用事业",
+      "is_financial": false,
+      "cyclical": false,
+      "price": 9.24,
+      "chg_pct": -0.65,
+      "dps_ttm": 0.47,
+      "expected_dps": 0.47,
+      "dy_ttm": 5.05,
+      "forward_dy": 5.05,
+      "bond_spread": 3.25,
+      "pe_ttm": 9.85,
+      "pe_5y_pct": 84,
+      "pb_mrq": 1.17,
+      "pb_5y_pct": 19,
+      "dy_5y_pct": null,
+      "continuous_years": 8,
+      "div_freq": "待首次抓取",
+      "last_ex_date": null,
+      "profit_yoy": null,
+      "roe_ttm": null,
+      "payout_ratio": null,
+      "fcf_coverage": null,
+      "debt_ratio": null,
+      "target_buy_price": 11.75,
+      "distance_to_buy_pct": -27.16,
+      "anomalies": [],
+      "warnings": [],
+      "orig_signal": "持有观望",
+      "signal": "可分批买入"
+    },
+    {
+      "code": "600642",
+      "name": "申能股份",
+      "sector": "公用事业",
+      "is_financial": false,
+      "cyclical": false,
+      "price": 9.84,
+      "chg_pct": -0.51,
+      "dps_ttm": 0.46,
+      "expected_dps": 0.46,
+      "dy_ttm": 4.67,
+      "forward_dy": 4.67,
+      "bond_spread": 2.87,
+      "pe_ttm": 12.98,
+      "pe_5y_pct": 63,
+      "pb_mrq": 1.16,
+      "pb_5y_pct": 87,
+      "dy_5y_pct": null,
+      "continuous_years": 33,
+      "div_freq": "待首次抓取",
+      "last_ex_date": null,
+      "profit_yoy": null,
+      "roe_ttm": null,
+      "payout_ratio": null,
+      "fcf_coverage": null,
+      "debt_ratio": null,
+      "target_buy_price": 11.5,
+      "distance_to_buy_pct": -16.87,
+      "anomalies": [],
+      "warnings": [],
+      "orig_signal": "谨慎追高",
+      "signal": "建议买入"
+    },
+    {
+      "code": "600886",
+      "name": "国投电力",
+      "sector": "公用事业",
+      "is_financial": false,
+      "cyclical": false,
+      "price": 15.76,
+      "chg_pct": -0.94,
+      "dps_ttm": 0.51,
+      "expected_dps": 0.51,
+      "dy_ttm": 3.22,
+      "forward_dy": 3.22,
+      "bond_spread": 1.42,
+      "pe_ttm": 9.88,
+      "pe_5y_pct": 59,
+      "pb_mrq": 1.69,
+      "pb_5y_pct": 70,
+      "dy_5y_pct": null,
+      "continuous_years": 22,
+      "div_freq": "待首次抓取",
+      "last_ex_date": null,
+      "profit_yoy": null,
+      "roe_ttm": null,
+      "payout_ratio": null,
+      "fcf_coverage": null,
+      "debt_ratio": null,
+      "target_buy_price": 12.75,
+      "distance_to_buy_pct": 19.1,
+      "anomalies": [],
+      "warnings": [],
+      "orig_signal": "持有观望",
+      "signal": "持有观望"
+    },
+    {
+      "code": "600900",
+      "name": "长江电力",
+      "sector": "公用事业",
+      "is_financial": false,
+      "cyclical": false,
+      "price": 31.06,
+      "chg_pct": -0.19,
+      "dps_ttm": 1.0,
+      "expected_dps": 1.0,
+      "dy_ttm": 3.22,
+      "forward_dy": 3.22,
+      "bond_spread": 1.42,
+      "pe_ttm": 22.93,
+      "pe_5y_pct": 74,
+      "pb_mrq": 3.33,
+      "pb_5y_pct": 81,
+      "dy_5y_pct": null,
+      "continuous_years": 23,
+      "div_freq": "待首次抓取",
+      "last_ex_date": null,
+      "profit_yoy": null,
+      "roe_ttm": null,
+      "payout_ratio": null,
+      "fcf_coverage": null,
+      "debt_ratio": null,
+      "target_buy_price": 25.0,
+      "distance_to_buy_pct": 19.51,
+      "anomalies": [],
+      "warnings": [],
+      "orig_signal": "持有观望",
+      "signal": "持有观望"
+    },
+    {
+      "code": "600323",
+      "name": "瀚蓝环境",
+      "sector": "公用事业",
+      "is_financial": false,
+      "cyclical": false,
+      "price": 35.18,
+      "chg_pct": -0.82,
+      "dps_ttm": 1.08,
+      "expected_dps": 1.08,
+      "dy_ttm": 3.07,
+      "forward_dy": 3.07,
+      "bond_spread": 1.27,
+      "pe_ttm": 10.49,
+      "pe_5y_pct": 30,
+      "pb_mrq": 1.84,
+      "pb_5y_pct": 86,
+      "dy_5y_pct": null,
+      "continuous_years": 26,
+      "div_freq": "待首次抓取",
+      "last_ex_date": null,
+      "profit_yoy": null,
+      "roe_ttm": null,
+      "payout_ratio": null,
+      "fcf_coverage": null,
+      "debt_ratio": null,
+      "target_buy_price": 27.0,
+      "distance_to_buy_pct": 23.25,
+      "anomalies": [],
+      "warnings": [],
+      "orig_signal": "谨慎追高",
+      "signal": "持有观望"
+    },
+    {
+      "code": "600674",
+      "name": "川投能源",
+      "sector": "公用事业",
+      "is_financial": false,
+      "cyclical": false,
+      "price": 18.88,
+      "chg_pct": 0.48,
+      "dps_ttm": 0.5,
+      "expected_dps": 0.5,
+      "dy_ttm": 2.65,
+      "forward_dy": 2.65,
+      "bond_spread": 0.85,
+      "pe_ttm": 18.36,
+      "pe_5y_pct": 90,
+      "pb_mrq": 1.97,
+      "pb_5y_pct": 83,
+      "dy_5y_pct": null,
+      "continuous_years": 19,
+      "div_freq": "待首次抓取",
+      "last_ex_date": null,
+      "profit_yoy": null,
+      "roe_ttm": null,
+      "payout_ratio": null,
+      "fcf_coverage": null,
+      "debt_ratio": null,
+      "target_buy_price": 12.5,
+      "distance_to_buy_pct": 33.79,
+      "anomalies": [],
+      "warnings": [],
+      "orig_signal": "谨慎追高",
+      "signal": "股息率偏低"
+    },
+    {
+      "code": "000651",
+      "name": "格力电器",
+      "sector": "消费",
+      "is_financial": false,
+      "cyclical": false,
+      "price": 39.71,
+      "chg_pct": 0.91,
+      "dps_ttm": 3.0,
+      "expected_dps": 3.0,
+      "dy_ttm": 7.55,
+      "forward_dy": 7.55,
+      "bond_spread": 5.75,
+      "pe_ttm": 9.01,
+      "pe_5y_pct": 93,
+      "pb_mrq": 1.48,
+      "pb_5y_pct": 9,
+      "dy_5y_pct": null,
+      "continuous_years": 8,
+      "div_freq": "待首次抓取",
+      "last_ex_date": null,
+      "profit_yoy": null,
+      "roe_ttm": null,
+      "payout_ratio": null,
+      "fcf_coverage": null,
+      "debt_ratio": null,
+      "target_buy_price": 75.0,
+      "distance_to_buy_pct": -88.87,
+      "anomalies": [],
+      "warnings": [],
+      "orig_signal": "建议买入",
+      "signal": "可分批买入"
+    },
+    {
+      "code": "000568",
+      "name": "泸州老窖",
+      "sector": "消费",
+      "is_financial": false,
+      "cyclical": false,
+      "price": 91.18,
+      "chg_pct": 0.37,
+      "dps_ttm": 5.78,
+      "expected_dps": 5.78,
+      "dy_ttm": 6.33,
+      "forward_dy": 6.33,
+      "bond_spread": 4.53,
+      "pe_ttm": 23.19,
+      "pe_5y_pct": 65,
+      "pb_mrq": 2.85,
+      "pb_5y_pct": 12,
+      "dy_5y_pct": null,
+      "continuous_years": 22,
+      "div_freq": "待首次抓取",
+      "last_ex_date": null,
+      "profit_yoy": null,
+      "roe_ttm": null,
+      "payout_ratio": null,
+      "fcf_coverage": null,
+      "debt_ratio": null,
+      "target_buy_price": 144.5,
+      "distance_to_buy_pct": -58.48,
+      "anomalies": [],
+      "warnings": [],
+      "orig_signal": "持有观望",
+      "signal": "可分批买入"
+    },
+    {
+      "code": "000333",
+      "name": "美的集团",
+      "sector": "消费",
+      "is_financial": false,
+      "cyclical": false,
+      "price": 95.25,
+      "chg_pct": 0.01,
+      "dps_ttm": 4.3,
+      "expected_dps": 4.3,
+      "dy_ttm": 4.51,
+      "forward_dy": 4.51,
+      "bond_spread": 2.71,
+      "pe_ttm": 15.19,
+      "pe_5y_pct": 98,
+      "pb_mrq": 3.25,
+      "pb_5y_pct": 82,
+      "dy_5y_pct": null,
+      "continuous_years": 13,
+      "div_freq": "待首次抓取",
+      "last_ex_date": null,
+      "profit_yoy": null,
+      "roe_ttm": null,
+      "payout_ratio": null,
+      "fcf_coverage": null,
+      "debt_ratio": null,
+      "target_buy_price": 107.5,
+      "distance_to_buy_pct": -12.86,
+      "anomalies": [],
+      "warnings": [],
+      "orig_signal": "谨慎追高",
+      "signal": "可分批买入"
+    },
+    {
+      "code": "600887",
+      "name": "伊利股份",
+      "sector": "消费",
+      "is_financial": false,
+      "cyclical": false,
+      "price": 34.12,
+      "chg_pct": 0.26,
+      "dps_ttm": 1.32,
+      "expected_dps": 1.32,
+      "dy_ttm": 3.87,
+      "forward_dy": 3.87,
+      "bond_spread": 2.07,
+      "pe_ttm": 22.17,
+      "pe_5y_pct": 71,
+      "pb_mrq": 3.8,
+      "pb_5y_pct": 66,
+      "dy_5y_pct": null,
+      "continuous_years": 15,
+      "div_freq": "待首次抓取",
+      "last_ex_date": null,
+      "profit_yoy": null,
+      "roe_ttm": null,
+      "payout_ratio": null,
+      "fcf_coverage": null,
+      "debt_ratio": null,
+      "target_buy_price": 33.0,
+      "distance_to_buy_pct": 3.28,
+      "anomalies": [],
+      "warnings": [],
+      "orig_signal": "谨慎追高",
+      "signal": "可分批买入"
+    },
+    {
+      "code": "600690",
+      "name": "海尔智家",
+      "sector": "消费",
+      "is_financial": false,
+      "cyclical": false,
+      "price": 23.44,
+      "chg_pct": 0.82,
+      "dps_ttm": 0.89,
+      "expected_dps": 0.89,
+      "dy_ttm": 3.8,
+      "forward_dy": 3.8,
+      "bond_spread": 2.0,
+      "pe_ttm": 12.16,
+      "pe_5y_pct": 37,
+      "pb_mrq": 1.77,
+      "pb_5y_pct": 13,
+      "dy_5y_pct": null,
+      "continuous_years": 27,
+      "div_freq": "待首次抓取",
+      "last_ex_date": null,
+      "profit_yoy": null,
+      "roe_ttm": null,
+      "payout_ratio": null,
+      "fcf_coverage": null,
+      "debt_ratio": null,
+      "target_buy_price": 22.25,
+      "distance_to_buy_pct": 5.08,
+      "anomalies": [],
+      "warnings": [],
+      "orig_signal": "谨慎追高",
+      "signal": "可分批买入"
+    },
+    {
+      "code": "600519",
+      "name": "贵州茅台",
+      "sector": "消费",
+      "is_financial": false,
+      "cyclical": false,
+      "price": 1532.02,
+      "chg_pct": 0.26,
+      "dps_ttm": 53.62,
+      "expected_dps": 53.62,
+      "dy_ttm": 3.5,
+      "forward_dy": 3.5,
+      "bond_spread": 1.7,
+      "pe_ttm": 22.51,
+      "pe_5y_pct": 45,
+      "pb_mrq": 7.06,
+      "pb_5y_pct": 20,
+      "dy_5y_pct": null,
+      "continuous_years": 25,
+      "div_freq": "待首次抓取",
+      "last_ex_date": null,
+      "profit_yoy": null,
+      "roe_ttm": null,
+      "payout_ratio": null,
+      "fcf_coverage": null,
+      "debt_ratio": null,
+      "target_buy_price": 1340.5,
+      "distance_to_buy_pct": 12.5,
+      "anomalies": [],
+      "warnings": [],
+      "orig_signal": "谨慎追高",
+      "signal": "可分批买入"
+    },
+    {
+      "code": "000858",
+      "name": "五粮液",
+      "sector": "消费",
+      "is_financial": false,
+      "cyclical": false,
+      "price": 75.48,
+      "chg_pct": 0.68,
+      "dps_ttm": 2.58,
+      "expected_dps": 2.58,
+      "dy_ttm": 3.42,
+      "forward_dy": 3.42,
+      "bond_spread": 1.62,
+      "pe_ttm": 24.03,
+      "pe_5y_pct": 93,
+      "pb_mrq": 2.47,
+      "pb_5y_pct": 9,
+      "dy_5y_pct": null,
+      "continuous_years": 18,
+      "div_freq": "待首次抓取",
+      "last_ex_date": null,
+      "profit_yoy": null,
+      "roe_ttm": null,
+      "payout_ratio": null,
+      "fcf_coverage": null,
+      "debt_ratio": null,
+      "target_buy_price": 64.5,
+      "distance_to_buy_pct": 14.55,
+      "anomalies": [],
+      "warnings": [],
+      "orig_signal": "持有观望",
+      "signal": "谨慎追高"
+    },
+    {
+      "code": "000895",
+      "name": "双汇发展",
+      "sector": "消费",
+      "is_financial": false,
+      "cyclical": false,
+      "price": 27.02,
+      "chg_pct": 0.63,
+      "dps_ttm": 0.8,
+      "expected_dps": 0.8,
+      "dy_ttm": 2.96,
+      "forward_dy": 2.96,
+      "bond_spread": 1.16,
+      "pe_ttm": 19.39,
+      "pe_5y_pct": 87,
+      "pb_mrq": 4.21,
+      "pb_5y_pct": 43,
+      "dy_5y_pct": null,
+      "continuous_years": 26,
+      "div_freq": "待首次抓取",
+      "last_ex_date": null,
+      "profit_yoy": null,
+      "roe_ttm": null,
+      "payout_ratio": null,
+      "fcf_coverage": null,
+      "debt_ratio": null,
+      "target_buy_price": 20.0,
+      "distance_to_buy_pct": 25.98,
+      "anomalies": [],
+      "warnings": [],
+      "orig_signal": "股息率偏低",
+      "signal": "股息率偏低"
+    }
+  ]
+};
+
+    const SECTOR_ORDER = ["银行", "消费", "能源", "公用事业", "交通", "基建", "其他", "通信", "保险"];
+    let rawPayload = JSON.parse(JSON.stringify(DEFAULT_DATA));
+    let customRules = null;
+    let customBondYield = null;
+    let state = {
+      signalFilter: "all",
+      sector: "全部",
+      search: "",
+      sort: "sector",
+      selectedCode: null
+    };
+    let detailChartInstance = null;
+
+    function loadSavedPrefs() {
+      try {
+        const r = localStorage.getItem("dividend_radar_rules_v1");
+        const b = localStorage.getItem("dividend_radar_bond_v1");
+        if (r) customRules = JSON.parse(r);
+        if (b) customBondYield = parseFloat(b);
+      } catch (e) {}
+    }
+
+    function savePrefs() {
+      try {
+        if (customRules) localStorage.setItem("dividend_radar_rules_v1", JSON.stringify(customRules));
+        if (customBondYield !== null) localStorage.setItem("dividend_radar_bond_v1", String(customBondYield));
+      } catch (e) {}
+    }
+
+    function getActiveRules() {
+      return customRules || rawPayload.sector_rules;
+    }
+
+    function getActiveBondYield() {
+      return customBondYield !== null && !isNaN(customBondYield) ? customBondYield : (rawPayload.china_10y_yield || 1.80);
+    }
+
+    function showToast(msg) {
+      const el = document.getElementById("toastBanner");
+      document.getElementById("toastText").textContent = msg;
+      el.classList.remove("hidden");
+    }
+
+    function recalcStocks() {
+      const rules = getActiveRules();
+      const bond = getActiveBondYield();
+      return rawPayload.stocks.map(s => {
+        const rule = rules[s.sector] || { strong_dy: 5.0, batch_dy: 4.2, low_dy: 3.0, max_val_pct: 50, val_anchor: "PE" };
+        const dps = s.expected_dps != null ? s.expected_dps : s.dps_ttm;
+        const dy = s.forward_dy != null ? s.forward_dy : s.dy_ttm;
+        const targetPrice = (dps && dps > 0 && rule.strong_dy > 0) ? +(dps / (rule.strong_dy / 100)).toFixed(2) : null;
+        const distPct = (s.price && targetPrice) ? +(((s.price - targetPrice) / s.price) * 100).toFixed(2) : null;
+        const spread = dy != null ? +(dy - bond).toFixed(2) : null;
+
+        const valPct = rule.val_anchor === "PB" ? s.pb_5y_pct : s.pe_5y_pct;
+        const hardWarn = (s.warnings || []).filter(w => !w.includes("强周期"));
+        let signal = "持有观望";
+        if (hardWarn.length > 0) {
+          signal = "风险警示";
+        } else if (dy == null || dy < rule.low_dy) {
+          signal = "股息率偏低";
+        } else if (dy >= rule.strong_dy && (valPct == null || valPct <= rule.max_val_pct + 15) && (s.dy_5y_pct == null || s.dy_5y_pct >= 65)) {
+          signal = "建议买入";
+        } else if (dy >= rule.batch_dy || (distPct !== null && distPct <= 5.0)) {
+          signal = "可分批买入";
+        } else if (valPct != null && valPct >= 80) {
+          signal = "谨慎追高";
+        }
+
+        return {
+          ...s,
+          forward_dy: dy,
+          target_buy_price: targetPrice,
+          distance_to_buy_pct: distPct,
+          bond_spread: spread,
+          signal
+        };
+      });
+    }
+
+    function signalBadgeHtml(sig) {
+      const map = {
+        "建议买入": "bg-emerald-100 text-emerald-800 border-emerald-300 font-bold",
+        "可分批买入": "bg-amber-50 text-amber-800 border-amber-300 font-semibold",
+        "持有观望": "bg-sky-50 text-sky-800 border-sky-200",
+        "谨慎追高": "bg-orange-50 text-orange-800 border-orange-200",
+        "股息率偏低": "bg-stone-100 text-stone-600 border-stone-200",
+        "风险警示": "bg-rose-100 text-rose-800 border-rose-300 font-bold"
+      };
+      const cls = map[sig] || "bg-stone-100 text-stone-700 border-stone-200";
+      return `<span class="inline-flex items-center px-2.5 py-0.5 rounded-md text-xs border whitespace-nowrap ${cls}">${sig}</span>`;
+    }
+
+    function formatPct(v, showSign = false) {
+      if (v === null || v === undefined || isNaN(v)) return "--";
+      return (showSign && v > 0 ? "+" : "") + Number(v).toFixed(2) + "%";
+    }
+
+    function renderAll() {
+      const stocks = recalcStocks();
+      const bond = getActiveBondYield();
+
+      // Update Header Meta
+      document.getElementById("updatedMeta").textContent = `更新时间：${rawPayload.updated_at} · 数据源：${rawPayload.data_source}`;
+
+      // Update KPIs
+      const strongList = stocks.filter(s => s.signal === "建议买入");
+      const batchList = stocks.filter(s => s.signal === "可分批买入");
+      const riskList = stocks.filter(s => (s.anomalies && s.anomalies.length) || (s.warnings && s.warnings.length));
+      const validDy = stocks.filter(s => s.forward_dy != null).map(s => s.forward_dy);
+      const avgDy = validDy.length ? (validDy.reduce((a, b) => a + b, 0) / validDy.length) : 0;
+
+      document.getElementById("kpiStrong").textContent = strongList.length;
+      document.getElementById("kpiStrongNames").textContent = strongList.length ? strongList.map(s => s.name).join("、") : "今日暂无强买点";
+      document.getElementById("kpiBatch").textContent = batchList.length;
+      document.getElementById("kpiAvgDy").textContent = avgDy.toFixed(2) + "%";
+      document.getElementById("kpiSpread").textContent = `较10Y国债利差 +${(avgDy - bond).toFixed(2)}%`;
+      document.getElementById("kpiBond").textContent = bond.toFixed(2) + "%";
+      document.getElementById("kpiRisk").textContent = riskList.length;
+
+      // Update Signal Filter Button Counts
+      document.querySelectorAll(".sig-btn").forEach(btn => {
+        const f = btn.dataset.filter;
+        const active = state.signalFilter === f;
+        btn.className = "sig-btn px-3 py-1.5 rounded-lg text-xs font-semibold transition border " + (
+          active ? "bg-stone-900 text-white border-stone-900" : "bg-white text-stone-700 border-stone-200 hover:bg-stone-50"
+        );
+        if (f === "all") btn.textContent = `全部 (${stocks.length})`;
+        if (f === "buyable") btn.textContent = `🎯 已到买点 (${strongList.length + batchList.length})`;
+        if (f === "strong") btn.textContent = `🟢 仅强买点 (${strongList.length})`;
+        if (f === "risk") btn.textContent = `⚠️ 异常/排雷 (${riskList.length})`;
+      });
+
+      // Sector Pills
+      const tabsEl = document.getElementById("sectorTabs");
+      const sectors = ["全部", ...SECTOR_ORDER];
+      tabsEl.innerHTML = sectors.map(sec => {
+        const cnt = sec === "全部" ? stocks.length : stocks.filter(s => s.sector === sec).length;
+        const active = state.sector === sec;
+        const cls = active
+          ? "bg-stone-800 text-white border-stone-800"
+          : "bg-[#FAF8F4] text-stone-700 border-[#E5DEC9] hover:bg-[#F2ECE0]";
+        return `<button data-sector="${sec}" type="button" class="sector-btn shrink-0 px-3 py-1 rounded-full text-xs font-medium border transition ${cls}">${sec} (${cnt})</button>`;
+      }).join("");
+
+      // Filter Stocks
+      let filtered = stocks.filter(s => {
+        if (state.sector !== "全部" && s.sector !== state.sector) return false;
+        if (state.signalFilter === "buyable" && !["建议买入", "可分批买入"].includes(s.signal)) return false;
+        if (state.signalFilter === "strong" && s.signal !== "建议买入") return false;
+        if (state.signalFilter === "risk" && !((s.anomalies && s.anomalies.length) || (s.warnings && s.warnings.length))) return false;
+        if (state.search.trim()) {
+          const q = state.search.trim().toLowerCase();
+          if (!s.name.toLowerCase().includes(q) && !s.code.includes(q)) return false;
+        }
+        return true;
+      });
+
+      // Sort
+      const container = document.getElementById("tableContainer");
+      if (!filtered.length) {
+        container.innerHTML = `<div class="card-surface rounded-xl p-10 text-center text-stone-500 text-sm">没有符合当前筛选条件的股票，试试切换筛选条件。</div>`;
+        return;
+      }
+
+      if (state.sort === "sector" && state.sector === "全部") {
+        const groups = SECTOR_ORDER.map(sec => ({
+          sector: sec,
+          items: filtered.filter(s => s.sector === sec).sort((a, b) => (b.forward_dy || 0) - (a.forward_dy || 0))
+        })).filter(g => g.items.length > 0);
+        container.innerHTML = groups.map(g => renderSectionTable(g.sector, g.items)).join("");
+      } else {
+        if (state.sort === "dy_desc") filtered.sort((a, b) => (b.forward_dy || -1) - (a.forward_dy || -1));
+        if (state.sort === "dist_asc") filtered.sort((a, b) => (a.distance_to_buy_pct ?? 999) - (b.distance_to_buy_pct ?? 999));
+        if (state.sort === "pe_asc") filtered.sort((a, b) => (a.pe_5y_pct ?? 999) - (b.pe_5y_pct ?? 999));
+        if (state.sort === "pb_asc") filtered.sort((a, b) => (a.pb_5y_pct ?? 999) - (b.pb_5y_pct ?? 999));
+        const title = state.sector === "全部" ? "全池排序结果" : state.sector;
+        container.innerHTML = renderSectionTable(title, filtered);
+      }
+    }
+
+    function renderSectionTable(title, items) {
+      const rules = getActiveRules();
+      const avgDy = items.reduce((sum, s) => sum + (s.forward_dy || 0), 0) / items.length;
+      const ruleText = rules[title] ? `强买点 ≥ ${rules[title].strong_dy}% · 分批 ≥ ${rules[title].batch_dy}%` : "";
+
+      const rows = items.map(s => {
+        const chgCls = s.chg_pct > 0 ? "text-rose-600" : (s.chg_pct < 0 ? "text-emerald-700" : "text-stone-500");
+        const hasFlag = (s.anomalies && s.anomalies.length) || (s.warnings && s.warnings.length);
+        const flagBadge = hasFlag ? `<span title="存在数据异常或排雷提醒" class="ml-1 inline-flex items-center px-1.5 py-0.2 rounded text-[10px] font-bold bg-orange-100 text-orange-800">⚠️</span>` : "";
+
+        let distHtml = `<span class="text-stone-400">--</span>`;
+        if (s.distance_to_buy_pct !== null && s.distance_to_buy_pct !== undefined) {
+          if (s.distance_to_buy_pct <= 0) {
+            distHtml = `<span class="text-emerald-700 font-semibold">已达标 (${s.distance_to_buy_pct.toFixed(1)}%)</span>`;
+          } else if (s.distance_to_buy_pct <= 8) {
+            distHtml = `<span class="text-amber-700 font-medium">差 ${s.distance_to_buy_pct.toFixed(1)}%</span>`;
+          } else {
+            distHtml = `<span class="text-stone-500">差 ${s.distance_to_buy_pct.toFixed(1)}%</span>`;
+          }
+        }
+
+        return `
+          <tr data-code="${s.code}" class="stock-row hover:bg-[#FAF7F0] cursor-pointer transition border-t border-stone-100">
+            <td class="px-4 py-3">
+              <div class="font-semibold text-stone-900 flex items-center">${s.name}${flagBadge}</div>
+              <div class="text-[11px] text-stone-400 font-mono">${s.code} · ${s.sector}</div>
+            </td>
+            <td class="px-3 py-3 text-right tabular-nums">
+              <div class="text-base font-bold text-rose-700">${formatPct(s.forward_dy)}</div>
+              <div class="text-[11px] text-stone-400">每股 ¥${s.dps_ttm != null ? s.dps_ttm.toFixed(2) : "--"}</div>
+            </td>
+            <td class="px-3 py-3 text-right tabular-nums">
+              <div class="font-semibold text-stone-900">${s.price != null ? s.price.toFixed(2) : "--"}</div>
+              <div class="text-[11px] font-medium ${chgCls}">${formatPct(s.chg_pct, true)}</div>
+            </td>
+            <td class="px-3 py-3 text-right tabular-nums">
+              <div class="font-semibold text-stone-800">${s.target_buy_price != null ? "¥" + s.target_buy_price.toFixed(2) : "--"}</div>
+              <div class="text-[11px]">${distHtml}</div>
+            </td>
+            <td class="px-3 py-3 text-right tabular-nums hidden md:table-cell">
+              <div class="text-stone-800">${s.pe_ttm != null ? s.pe_ttm.toFixed(2) : "--"}</div>
+              <div class="text-[11px] text-stone-400">${s.pe_5y_pct != null ? "(" + s.pe_5y_pct + "%)" : "--"}</div>
+            </td>
+            <td class="px-3 py-3 text-right tabular-nums hidden md:table-cell">
+              <div class="${(s.pb_mrq > 20 || s.pb_mrq <= 0.2) ? 'text-orange-600 font-bold' : 'text-stone-800'}">${s.pb_mrq != null ? s.pb_mrq.toFixed(2) : "--"}</div>
+              <div class="text-[11px] text-stone-400">${s.pb_5y_pct != null ? "(" + s.pb_5y_pct + "%)" : "--"}</div>
+            </td>
+            <td class="px-3 py-3 text-right tabular-nums hidden sm:table-cell text-xs text-stone-700">
+              ${s.continuous_years != null ? s.continuous_years + "年" : "--"}
+            </td>
+            <td class="px-4 py-3 text-right">
+              ${signalBadgeHtml(s.signal)}
+            </td>
+          </tr>
+        `;
+      }).join("");
+
+      return `
+        <div class="card-surface rounded-xl overflow-hidden">
+          <div class="px-4 py-2.5 bg-[#EDF5FA] border-b border-[#DCEAF3] flex flex-wrap items-center justify-between gap-2">
+            <div class="flex items-center gap-2">
+              <span class="font-bold text-sky-950 text-sm">${title}</span>
+              ${ruleText ? `<span class="text-[11px] text-sky-800/80 hidden sm:inline">${ruleText}</span>` : ""}
+            </div>
+            <div class="text-xs font-medium text-sky-900 tabular-nums">${items.length} 只 · 平均股息率 ${avgDy.toFixed(2)}%</div>
+          </div>
+          <div class="overflow-x-auto">
+            <table class="w-full text-sm">
+              <thead>
+                <tr class="bg-[#F6F2E9] text-stone-500 text-xs">
+                  <th class="px-4 py-2.5 text-left font-medium">股票</th>
+                  <th class="px-3 py-2.5 text-right font-medium">预期股息率</th>
+                  <th class="px-3 py-2.5 text-right font-medium">收盘价/涨跌</th>
+                  <th class="px-3 py-2.5 text-right font-medium">目标买价/空间</th>
+                  <th class="px-3 py-2.5 text-right font-medium hidden md:table-cell">PE(5Y分位)</th>
+                  <th class="px-3 py-2.5 text-right font-medium hidden md:table-cell">PB(5Y分位)</th>
+                  <th class="px-3 py-2.5 text-right font-medium hidden sm:table-cell">连续分红</th>
+                  <th class="px-4 py-2.5 text-right font-medium">买点信号</th>
+                </tr>
+              </thead>
+              <tbody>${rows}</tbody>
+            </table>
+          </div>
+        </div>
+      `;
+    }
+
+    function openDetailModal(code) {
+      const stocks = recalcStocks();
+      const s = stocks.find(x => x.code === code);
+      if (!s) return;
+      state.selectedCode = code;
+      const rule = getActiveRules()[s.sector] || { strong_dy: 5.0, batch_dy: 4.2, note: "" };
+      const bond = getActiveBondYield();
+
+      document.getElementById("modalTitle").textContent = s.name;
+      document.getElementById("modalCode").textContent = s.code;
+      document.getElementById("modalSector").textContent = s.sector;
+      document.getElementById("modalRuleNote").textContent = rule.note || "";
+
+      const allAlerts = [...(s.anomalies || []), ...(s.warnings || [])];
+      const alertBox = document.getElementById("modalAlerts");
+      if (allAlerts.length) {
+        alertBox.classList.remove("hidden");
+        alertBox.innerHTML = `<div class="font-bold">⚠️ 数据校验 / 风险排雷提示：</div>` + allAlerts.map(a => `<div>• ${a}</div>`).join("");
+      } else {
+        alertBox.classList.add("hidden");
+      }
+
+      document.getElementById("mDy").textContent = formatPct(s.forward_dy);
+      document.getElementById("mSpread").textContent = `较10Y国债 ${s.bond_spread != null ? (s.bond_spread >= 0 ? "+" : "") + s.bond_spread.toFixed(2) + "%" : "--"}`;
+      document.getElementById("mPriceTarget").textContent = `¥${s.price != null ? s.price.toFixed(2) : "--"} / ¥${s.target_buy_price != null ? s.target_buy_price.toFixed(2) : "--"}`;
+      const mDist = document.getElementById("mDist");
+      if (s.distance_to_buy_pct != null) {
+        mDist.textContent = s.distance_to_buy_pct <= 0 ? `已低于目标买价 ${Math.abs(s.distance_to_buy_pct).toFixed(1)}%` : `距离目标买价还差 ${s.distance_to_buy_pct.toFixed(1)}%`;
+        mDist.className = "text-[11px] font-medium mt-0.5 " + (s.distance_to_buy_pct <= 0 ? "text-emerald-700" : "text-stone-500");
+      } else {
+        mDist.textContent = "--";
+      }
+
+      document.getElementById("mVal").textContent = `PE ${s.pe_ttm ?? "--"} / PB ${s.pb_mrq ?? "--"}`;
+      document.getElementById("mValPct").textContent = `5年分位：PE ${s.pe_5y_pct ?? "--"}% · PB ${s.pb_5y_pct ?? "--"}%`;
+      document.getElementById("mYears").textContent = s.continuous_years != null ? `${s.continuous_years} 年` : "--";
+      document.getElementById("mFreq").textContent = s.div_freq || "待首次抓取";
+
+      document.getElementById("mProfitYoy").textContent = s.profit_yoy != null ? `${s.profit_yoy > 0 ? "+" : ""}${s.profit_yoy}%` : "待抓取更新";
+      document.getElementById("mPayout").textContent = s.payout_ratio != null ? `${s.payout_ratio}%` : "待抓取更新";
+      document.getElementById("mFcf").textContent = s.is_financial ? "金融股不适用" : (s.fcf_coverage != null ? `${s.fcf_coverage}x` : "待抓取更新");
+      document.getElementById("mRoe").textContent = s.roe_ttm != null ? `${s.roe_ttm}%` : "待抓取更新";
+
+      // Calculator defaults
+      document.getElementById("calcTargetDy").value = rule.strong_dy;
+      updateCalculator(s);
+
+      // Chart
+      const ctx = document.getElementById("detailChart").getContext("2d");
+      if (detailChartInstance) detailChartInstance.destroy();
+      detailChartInstance = new Chart(ctx, {
+        type: "bar",
+        data: {
+          labels: ["10Y国债基准", `${s.sector}分批线`, `${s.sector}强买线`, `${s.name}当前股息率`],
+          datasets: [{
+            label: "收益率 (%)",
+            data: [bond, rule.batch_dy, rule.strong_dy, s.forward_dy || 0],
+            backgroundColor: ["#A8A29E", "#F59E0B", "#10B981", "#BE123C"],
+            borderRadius: 6,
+            barThickness: 32
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: { legend: { display: false } },
+          scales: {
+            y: { beginAtZero: true, ticks: { callback: v => v + "%" }, grid: { color: "#E7E0D3" } },
+            x: { grid: { display: false } }
+          }
+        }
+      });
+
+      document.getElementById("detailModal").classList.remove("hidden");
+    }
+
+    function updateCalculator(stockObj) {
+      const s = stockObj || recalcStocks().find(x => x.code === state.selectedCode);
+      if (!s) return;
+      const cap = Math.max(0, parseFloat(document.getElementById("calcCapital").value) || 0);
+      const targetDy = Math.max(0.1, parseFloat(document.getElementById("calcTargetDy").value) || 5.0);
+      const taxRate = parseFloat(document.getElementById("calcTax").value) || 0;
+      const dps = s.expected_dps != null ? s.expected_dps : s.dps_ttm;
+
+      const tPrice = dps > 0 ? (dps / (targetDy / 100)) : null;
+      const shares = (s.price && s.price > 0) ? Math.floor(cap / (s.price * 100)) * 100 : 0;
+      const annualAfterTax = shares * (dps || 0) * (1 - taxRate);
+      const monthly = annualAfterTax / 12;
+
+      document.getElementById("calcResPrice").textContent = tPrice ? `¥${tPrice.toFixed(2)}` : "--";
+      document.getElementById("calcResShares").textContent = `${shares.toLocaleString()} 股`;
+      document.getElementById("calcResAnnual").textContent = `¥${annualAfterTax.toLocaleString(undefined, { maximumFractionDigits: 0 })}`;
+      document.getElementById("calcResMonthly").textContent = `¥${monthly.toLocaleString(undefined, { maximumFractionDigits: 0 })}/月`;
+    }
+
+    function openRulesModal() {
+      const rules = getActiveRules();
+      document.getElementById("inputBondYield").value = getActiveBondYield();
+      const listEl = document.getElementById("rulesEditorList");
+      listEl.innerHTML = SECTOR_ORDER.map(sec => {
+        const r = rules[sec];
+        return `
+          <div class="grid grid-cols-12 items-center gap-2 p-2.5 rounded-lg border border-stone-200 text-xs">
+            <div class="col-span-4 font-semibold text-stone-800">${sec}</div>
+            <label class="col-span-4 flex items-center justify-end gap-1.5">
+              <span class="text-stone-500">强买≥</span>
+              <input data-sec="${sec}" data-field="strong_dy" type="number" step="0.1" value="${r.strong_dy}" class="rule-inp w-16 px-2 py-1 border border-stone-300 rounded text-right tabular-nums" />%
+            </label>
+            <label class="col-span-4 flex items-center justify-end gap-1.5">
+              <span class="text-stone-500">分批≥</span>
+              <input data-sec="${sec}" data-field="batch_dy" type="number" step="0.1" value="${r.batch_dy}" class="rule-inp w-16 px-2 py-1 border border-stone-300 rounded text-right tabular-nums" />%
+            </label>
+          </div>
+        `;
+      }).join("");
+      document.getElementById("rulesModal").classList.remove("hidden");
+    }
+
+    // Event Bindings
+    document.getElementById("signalFilterGroup").addEventListener("click", e => {
+      const btn = e.target.closest(".sig-btn");
+      if (!btn) return;
+      state.signalFilter = btn.dataset.filter;
+      renderAll();
+    });
+
+    document.getElementById("sectorTabs").addEventListener("click", e => {
+      const btn = e.target.closest(".sector-btn");
+      if (!btn) return;
+      state.sector = btn.dataset.sector;
+      renderAll();
+    });
+
+    document.getElementById("searchInput").addEventListener("input", e => {
+      state.search = e.target.value;
+      renderAll();
+    });
+
+    document.getElementById("sortSelect").addEventListener("change", e => {
+      state.sort = e.target.value;
+      renderAll();
+    });
+
+    document.getElementById("tableContainer").addEventListener("click", e => {
+      const row = e.target.closest(".stock-row");
+      if (row) openDetailModal(row.dataset.code);
+    });
+
+    document.getElementById("btnCloseDetail").addEventListener("click", () => {
+      document.getElementById("detailModal").classList.add("hidden");
+    });
+    document.getElementById("detailModal").addEventListener("click", e => {
+      if (e.target.id === "detailModal") document.getElementById("detailModal").classList.add("hidden");
+    });
+
+    ["calcCapital", "calcTargetDy", "calcTax"].forEach(id => {
+      document.getElementById(id).addEventListener("input", () => updateCalculator());
+    });
+
+    document.getElementById("btnOpenRules").addEventListener("click", openRulesModal);
+    document.getElementById("btnCloseRules").addEventListener("click", () => {
+      document.getElementById("rulesModal").classList.add("hidden");
+    });
+    document.getElementById("btnSaveRules").addEventListener("click", () => {
+      const nextRules = JSON.parse(JSON.stringify(getActiveRules()));
+      document.querySelectorAll(".rule-inp").forEach(inp => {
+        const val = parseFloat(inp.value);
+        if (!isNaN(val) && val > 0) nextRules[inp.dataset.sec][inp.dataset.field] = val;
+      });
+      const b = parseFloat(document.getElementById("inputBondYield").value);
+      customRules = nextRules;
+      if (!isNaN(b) && b > 0) customBondYield = b;
+      savePrefs();
+      document.getElementById("rulesModal").classList.add("hidden");
+      renderAll();
+      showToast("已应用新的分行业买点阈值，全池 51 只股票已实时重算。");
+    });
+    document.getElementById("btnResetRules").addEventListener("click", () => {
+      customRules = null;
+      customBondYield = null;
+      try {
+        localStorage.removeItem("dividend_radar_rules_v1");
+        localStorage.removeItem("dividend_radar_bond_v1");
+      } catch (e) {}
+      document.getElementById("rulesModal").classList.add("hidden");
+      renderAll();
+      showToast("已恢复默认分行业阈值。");
+    });
+
+    document.getElementById("btnCloseToast").addEventListener("click", () => {
+      document.getElementById("toastBanner").classList.add("hidden");
+    });
+
+    document.getElementById("fileImport").addEventListener("change", e => {
+      const file = e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = ev => {
+        try {
+          const parsed = JSON.parse(ev.target.result);
+          if (!parsed.stocks || !Array.isArray(parsed.stocks)) throw new Error("格式不正确");
+          rawPayload = parsed;
+          document.getElementById("dataModeBadge").textContent = "已导入本地数据";
+          document.getElementById("dataModeBadge").className = "inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-emerald-100 text-emerald-900 border border-emerald-200";
+          renderAll();
+          showToast(`成功导入 ${parsed.stocks.length} 只股票的最新数据（${parsed.updated_at || "已更新"}）。`);
+        } catch (err) {
+          showToast("导入失败：请选择有效的 latest.json 数据文件。");
+        }
+      };
+      reader.readAsText(file);
+    });
+
+    // Init: Try fetching live GitHub Pages ./data/latest.json when hosted on HTTPS
+    async function init() {
+      loadSavedPrefs();
+      if (window.location.protocol === "https:") {
+        try {
+          const resp = await fetch("./data/latest.json?t=" + Date.now());
+          if (resp.ok) {
+            const live = await resp.json();
+            if (live && Array.isArray(live.stocks)) {
+              rawPayload = live;
+              document.getElementById("dataModeBadge").textContent = "每日自动同步";
+              document.getElementById("dataModeBadge").className = "inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-emerald-100 text-emerald-900 border border-emerald-200";
+            }
+          }
+        } catch (e) {}
+      }
+      renderAll();
+    }
+
+    init();
+  </script>
+</body>
+</html>
